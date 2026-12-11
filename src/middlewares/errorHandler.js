@@ -1,0 +1,32 @@
+// Runs when no route matched the request.
+function notFoundHandler(req, res) {
+  res.status(404).json({
+    error: { message: `Route ${req.method} ${req.originalUrl} not found` },
+  });
+}
+
+// Central error handler. Express recognises it as an error handler
+// because it takes four arguments (err, req, res, next).
+// eslint-disable-next-line no-unused-vars
+function errorHandler(err, req, res, next) {
+  // Malformed JSON in the request body (thrown by express.json()).
+  if (err.type === "entity.parse.failed") {
+    return res.status(400).json({ error: { message: "Request body is not valid JSON" } });
+  }
+
+  // Errors we throw on purpose carry their own status code (e.g. 404, 422).
+  const statusCode = err.statusCode || 500;
+
+  if (statusCode >= 500) {
+    // Log unexpected errors on the server, but never send internals to the client.
+    console.error(err);
+  }
+
+  res.status(statusCode).json({
+    error: {
+      message: statusCode >= 500 ? "Internal server error" : err.message,
+    },
+  });
+}
+
+module.exports = { notFoundHandler, errorHandler };
