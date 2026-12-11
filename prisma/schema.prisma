@@ -1,0 +1,139 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum DayOfWeek {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
+enum OrderStatus {
+  CONFIRMED
+  REJECTED
+}
+
+model Distributor {
+  id         String @id @default(cuid())
+  name       String
+  regionCode String
+
+  salesReps SalesRep[]
+  products  Product[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model SalesRep {
+  id            String @id @default(cuid())
+  name          String
+  phone         String @unique
+  distributorId String
+
+  distributor Distributor @relation(fields: [distributorId], references: [id])
+  beats       Beat[]
+  visits      Visit[]
+  orders      Order[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Beat {
+  id         String    @id @default(cuid())
+  name       String
+  salesRepId String
+  dayOfWeek  DayOfWeek
+
+  salesRep SalesRep @relation(fields: [salesRepId], references: [id])
+  outlets  Outlet[]
+
+  @@unique([salesRepId, dayOfWeek])
+}
+
+model Outlet {
+  id          String  @id @default(cuid())
+  name        String
+  beatId      String
+  lat         Float
+  lng         Float
+  creditLimit Decimal @db.Decimal(12, 2)
+  currentDue  Decimal @default(0) @db.Decimal(12, 2)
+
+  beat   Beat    @relation(fields: [beatId], references: [id])
+  visits Visit[]
+  orders Order[]
+
+  createdAt DateTime @default(now())
+}
+
+model Product {
+  id            String  @id @default(cuid())
+  skuCode       String  @unique
+  name          String
+  unitPrice     Decimal @db.Decimal(12, 2)
+  stockQty      Int     @default(0)
+  distributorId String
+
+  distributor Distributor @relation(fields: [distributorId], references: [id])
+  orderItems  OrderItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Visit {
+  id             String   @id @default(cuid())
+  salesRepId     String
+  outletId       String
+  lat            Float
+  lng            Float
+  distanceMeters Float
+  checkedInAt    DateTime @default(now())
+
+  salesRep SalesRep @relation(fields: [salesRepId], references: [id])
+  outlet   Outlet   @relation(fields: [outletId], references: [id])
+
+  @@index([salesRepId, outletId, checkedInAt])
+}
+
+model Order {
+  id          String      @id @default(cuid())
+  outletId    String
+  salesRepId  String
+  status      OrderStatus @default(CONFIRMED)
+  totalAmount Decimal     @db.Decimal(12, 2)
+  createdAt   DateTime    @default(now())
+
+  outlet   Outlet      @relation(fields: [outletId], references: [id])
+  salesRep SalesRep    @relation(fields: [salesRepId], references: [id])
+  items    OrderItem[]
+}
+
+model OrderItem {
+  id        String  @id @default(cuid())
+  orderId   String
+  productId String
+  skuCode   String
+  qty       Int
+  unitPrice Decimal @db.Decimal(12, 2)
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+}
