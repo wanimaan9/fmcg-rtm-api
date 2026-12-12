@@ -3,7 +3,7 @@
 const VisitService = require("../../src/services/visit.service");
 const { GEOFENCE_RADIUS_METERS } = require("../../src/services/visit.service");
 const { EARTH_RADIUS_METERS } = require("../../src/utils/geo");
-const { NotFoundError, BusinessRuleError } = require("../../src/utils/errors");
+const { NotFoundError, ValidationError } = require("../../src/utils/errors");
 
 const OUTLET = { id: "outlet-1", name: "Gupta General Store", lat: 28.6517, lng: 77.1903 };
 const REP = { id: "rep-1", name: "Rahul Verma" };
@@ -62,7 +62,7 @@ describe("VisitService.checkIn", () => {
       location: pointNorthOfOutlet(500.01),
     });
 
-    await expect(attempt).rejects.toBeInstanceOf(BusinessRuleError);
+    await expect(attempt).rejects.toBeInstanceOf(ValidationError);
     expect(visitRepository.create).not.toHaveBeenCalled();
   });
 
@@ -72,7 +72,7 @@ describe("VisitService.checkIn", () => {
       .checkIn({ salesRepId: REP.id, outletId: OUTLET.id, location: pointNorthOfOutlet(800) })
       .catch((e) => e);
 
-    expect(error.statusCode).toBe(422);
+    expect(error.statusCode).toBe(400);
     expect(error.details).toEqual({ distance_meters: 800, allowed_radius_meters: 500 });
   });
 

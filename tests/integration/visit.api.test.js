@@ -36,11 +36,11 @@ describe("POST /api/v1/visits/check-in", () => {
     expect(saved.distanceMeters).toBeLessThan(295);
   });
 
-  test("rejects a check-in more than 500 m away (422) and saves nothing", async () => {
+  test("rejects a check-in more than 500 m away (400) and saves nothing", async () => {
     // About 511 m north of Gupta General Store.
     const response = await checkIn({ sales_rep_id: rahul.id, outlet_id: GUPTA.id, lat: 28.6563, lng: GUPTA.lng });
 
-    expect(response.status).toBe(422);
+    expect(response.status).toBe(400);
     expect(response.body.error.details).toEqual({ distance_meters: 511.5, allowed_radius_meters: 500 });
     expect(await prisma.visit.count()).toBe(0);
   });

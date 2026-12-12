@@ -1,5 +1,5 @@
 // Business logic for API 2: Store Visit Check-in.
-const { NotFoundError, BusinessRuleError } = require("../utils/errors");
+const { NotFoundError, ValidationError } = require("../utils/errors");
 const { haversineDistanceMeters } = require("../utils/geo");
 
 // Business rule: a rep must be within this distance of the outlet's
@@ -44,7 +44,8 @@ class VisitService {
         Math.round(distanceMeters * 10) / 10,
         GEOFENCE_RADIUS_METERS + 0.1
       );
-      throw new BusinessRuleError(
+      // The assignment requires HTTP 400 for a check-in outside the geofence.
+      throw new ValidationError(
         `Check-in rejected: you are ${displayDistance} m from ${outlet.name}; ` +
           `check-in is allowed within ${GEOFENCE_RADIUS_METERS} m`,
         {

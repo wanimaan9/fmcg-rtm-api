@@ -26,7 +26,7 @@ class NotFoundError extends AppError {
 }
 
 // 422: the request is well-formed but breaks a business rule
-// (e.g. outside the geofence, insufficient stock, credit limit exceeded).
+// (e.g. insufficient stock, credit limit exceeded, no check-in today).
 class BusinessRuleError extends AppError {
   constructor(message, details) {
     super(message, 422, details);
