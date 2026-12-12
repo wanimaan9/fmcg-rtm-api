@@ -14,23 +14,25 @@ order note into proposed order lines.
 
 1. [Problem statement](#problem-statement)
 2. [Key features](#key-features)
-3. [Technology stack](#technology-stack)
-4. [Project architecture](#project-architecture)
-5. [Folder structure](#folder-structure)
-6. [Database schema and relationships](#database-schema-and-relationships)
-7. [Prerequisites](#prerequisites)
-8. [Installation and setup](#installation-and-setup)
-9. [Environment variables](#environment-variables)
-10. [Docker Compose setup](#docker-compose-setup)
-11. [Prisma migration and seeding](#prisma-migration-and-seeding)
-12. [Running the backend](#running-the-backend)
-13. [API documentation](#api-documentation)
-14. [Validation and error handling](#validation-and-error-handling)
-15. [Business rules and assumptions](#business-rules-and-assumptions)
-16. [Gemini integration and product matching](#gemini-integration-and-product-matching)
-17. [Unit and integration testing](#unit-and-integration-testing)
-18. [Test database isolation](#test-database-isolation)
-19. [Security considerations](#security-considerations)
+3. [Development approach (step by step)](#development-approach-step-by-step)
+4. [Technology stack](#technology-stack)
+5. [Project architecture](#project-architecture)
+6. [Folder structure](#folder-structure)
+7. [Database schema and relationships](#database-schema-and-relationships)
+8. [Prerequisites](#prerequisites)
+9. [Installation and setup](#installation-and-setup)
+10. [Environment variables](#environment-variables)
+11. [Docker Compose setup](#docker-compose-setup)
+12. [Prisma migration and seeding](#prisma-migration-and-seeding)
+13. [Running the backend](#running-the-backend)
+14. [API documentation](#api-documentation)
+15. [Validation and error handling](#validation-and-error-handling)
+16. [Business rules and assumptions](#business-rules-and-assumptions)
+17. [Key technical decisions and justifications](#key-technical-decisions-and-justifications)
+18. [Gemini integration and product matching](#gemini-integration-and-product-matching)
+19. [Unit and integration testing](#unit-and-integration-testing)
+20. [Test database isolation](#test-database-isolation)
+21. [Security considerations](#security-considerations)
 
 ---
 
@@ -76,6 +78,34 @@ such a note without ever placing the order itself.
   a port bound to localhost only.
 - **Isolated test database:** created and migrated automatically; tests refuse to
   run against any database whose name does not end in `_test`.
+
+## Development approach (step by step)
+
+The project was built in small steps. Each step was finished, tested and
+committed before the next one started, so the Git history follows the same
+order. Unit tests were written together with the code they test.
+
+| Step | What was built | Tests added | Commit |
+|---|---|---|---|
+| 1 | Project setup, Prisma schema and first migration | | `4021d52` |
+| 2 | Express server, configuration, error handler, idempotent seed script | | `6ec698c` |
+| 3 | Layered OOP architecture (routes, controllers, services, repositories, container) and the Haversine distance utility | `geo` | `a9e6426` |
+| 4 | Beat plan API: weekday beat, visit status, distance sorting | `beatPlan.validator`, `date` | `94cc4c8` |
+| 5 | Check-in API with the 500 m geofence | `visit.service`, `visit.validator` | `d7e4964` |
+| 6 | Order API: check-in rule, stock and credit checks, one transaction | `order.service`, `order.validator` | `9605f73` |
+| 7 | Integration tests against an isolated test database, including concurrency and rollback | `integration/*` | `a90df67` |
+| 8 | Gemini order-note parser (read-only proposal endpoint) | `orderNote.*`, `geminiOrderNoteParser` | `5a7b7e1` |
+| 9 | Docker Compose PostgreSQL for development and tests | | `2d36c75` |
+| 10 | Documentation, and the geofence rejection status changed to `400` | visit tests updated | `556e145` … `ddad9c7` |
+
+Each API was built in the same order:
+1. Repository queries.
+2. Service with the business rules, unit-tested with fake repositories.
+3. Validator.
+4. Controller that maps the result to the JSON response.
+5. Route.
+
+Each API was then checked end to end with curl before its commit.
 
 ## Technology stack
 
@@ -364,7 +394,7 @@ If the database is unreachable, `/health` returns `503` with
 
 - **Base URL:** `http://localhost:3000/api/v1`
 - **Format:** JSON request and response bodies, with `snake_case` fields.
-- **Authentication:** none; see [Known limitations](#known-limitations).
+- **Authentication:** none (out of scope for this assignment).
 
 | Method | Path | Purpose | Success |
 |---|---|---|---|
@@ -791,6 +821,97 @@ Each rule is checked twice:
 **Out of scope, by design:** authentication and authorization, user management,
 listing and query endpoints for reps, outlets, products and orders, payments,
 and returns.
+
+## Key technical decisions and justifications
+
+### Schema choices
+
+| Decision | Why |
+|---|---|
+| Money as `Decimal(12,2)` (`creditLimit`, `currentDue`, `unitPrice`, `totalAmount`) and `Prisma.Decimal` in code | Floating-point numbers cannot represent amounts like 0.1 exactly. Credit checks compare money, so they must be exact. |
+| `OrderItem` stores `unitPrice` and `skuCode` (a snapshot) | Later price changes must not alter past orders or their totals. |
+| `@@unique([salesRepId, dayOfWeek])` on `Beat` | Guarantees one beat per rep per weekday, and gives the beat-plan lookup a unique index (`findUnique`). |
+| Index `@@index([salesRepId, outletId, checkedInAt])` on `Visit` | Matches both visit queries: "which outlets did this rep visit today?" and "did this rep check in here today?" |
+| `Visit` stores the phone's `lat`/`lng` and the measured `distanceMeters` | Audit trail: every check-in records where the rep was and how far from the outlet. |
+| `Visit.checkedInAt` defaults to the database `now()` | The server's clock decides the time; the phone's clock can be changed by the rep. |
+| `stockQty` as an integer on `Product` | One stock figure per distributor's product (no warehouses or batches), which is all this scope requires. Units are whole packs. |
+| Outlet belongs to one `Beat` (one-to-many) | Simple and sufficient for a fixed weekly route. |
+| CUID primary keys, but fixed IDs in the seed | CUIDs are safe to generate anywhere. Fixed seed IDs (`seed-outlet-01` …) make examples and tests reproducible. |
+| Product, distributor and outlet rows are never deleted by the API | Orders and visits reference them; history must stay valid. |
+
+### Preventing N+1 queries
+
+An "N+1" problem is one query for a list plus one more query per item in it.
+The number of queries here never grows with the number of outlets or order lines:
+
+- **Beat plan:**
+  - The beat and **all** its outlets load in one Prisma call (`findUnique` +
+    `include`); Prisma fetches the outlets with a single `IN` query.
+  - Visit status for **all** those outlets is one query
+    (`WHERE outletId IN (...)` with `DISTINCT`).
+  - Distances and sorting are computed in memory.
+  - Total: a fixed handful of queries, whether the beat has 3 outlets or 300.
+- **Order:**
+  - All requested SKUs load in **one** query (`WHERE skuCode IN (...)`).
+  - The rep and outlet lookups are independent, so they run in parallel (`Promise.all`).
+  - The guarded stock updates are deliberately one statement per line, because
+    each must re-check that line's stock atomically. They are capped by the
+    50-line limit.
+- **Order-note parser:** the distributor's catalog is one query.
+
+### Atomic order updates
+
+All of an order's writes happen in one database transaction:
+- stock deduction for every line
+- the outlet's due increase
+- the order and its items
+
+Each write also re-checks its own rule in the database (a "guarded write"):
+- `stockQty >= qty` for each stock deduction
+- `currentDue + amount <= creditLimit` for the due increase
+
+So any failure rolls back everything, and two concurrent orders can never
+oversell stock or exceed a credit limit. Stock rows are updated in a fixed order
+(by product ID) to avoid deadlocks. Details:
+[How the order transaction prevents partial updates](#business-rules-and-assumptions).
+
+### Edge cases handled
+
+- Exactly 500 m from the outlet is **allowed**. The check uses the exact distance, never a rounded one.
+- A rejected check-in is never shown as "500 m": 500.04 m is displayed as 500.1 m.
+- Impossible dates such as `2026-02-30` are rejected, not rolled over to March.
+- `lat`/`lng` must be given together, must be in range, and must not be blank
+  strings (because `Number("")` is `0`).
+- A day without a beat returns an empty plan with `200`, not an error.
+- An order that uses the remaining credit **exactly** is allowed.
+- Duplicate SKUs in one order are rejected (`400`); quantities must be whole numbers from 1 to 100000.
+- All stock shortages in an order are reported at once, not only the first.
+- "Today" follows the business timezone (IST by default), not the server's or the phone's.
+- Malformed JSON returns `400`, and unknown routes return `404`, in the standard error format.
+- The parse-note endpoint combines repeated mentions of one SKU, and puts a
+  product without a quantity in `unmatched`.
+
+### Dependencies and why they were chosen
+
+| Package | Role | Why |
+|---|---|---|
+| `express` 5 | HTTP framework | Minimal, widely known. Version 5 forwards errors from `async` handlers to the error handler, with no wrapper needed. |
+| `prisma` + `@prisma/client` 6 | ORM, migrations, DB access | Generated, schema-driven client; versioned SQL migrations; interactive transactions; built-in `Decimal`. Its tagged-template raw SQL is parameterised, which the guarded credit update needs. Prisma includes its own PostgreSQL engine, so no separate driver (`pg`) is needed. |
+| PostgreSQL | Database | Real transactions and row locking for the concurrent-order guarantees; exact `DECIMAL` type. |
+| `dotenv` | Configuration | Loads `.env` so secrets stay out of code and Git. |
+| `@google/genai` | Gemini SDK | Google's official SDK: typed errors, timeouts, retries and structured JSON output. |
+| `jest` | Test runner | Unit and integration projects in one runner, with mocks for fakes. |
+| `supertest` | HTTP testing | Sends real HTTP requests to the Express app without opening a port. |
+| `nodemon` (dev) | Development | Restarts the server on file changes. |
+| `cors` | (installed, unused) | Not wired in: the API is not called from browsers in this scope. |
+
+**Validation without a library.** The validators in `src/validators/` are small,
+hand-written functions instead of a schema library (such as Joi or Zod):
+- The rules are few and specific: paired coordinates, real calendar dates, no
+  duplicate SKUs, the 1000-character note.
+- Every problem is collected and returned together in `details`.
+- The project avoids one more dependency.
+- They are unit-tested like the rest of the code.
 
 ## Gemini integration and product matching
 
