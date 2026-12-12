@@ -31,7 +31,6 @@ order note into proposed order lines.
 17. [Unit and integration testing](#unit-and-integration-testing)
 18. [Test database isolation](#test-database-isolation)
 19. [Security considerations](#security-considerations)
-20. [Known limitations](#known-limitations)
 
 ---
 
@@ -935,28 +934,3 @@ and deterministic.
 - **Data sent to Google:** the note text, and the distributor's SKU codes and
   product names. No prices, stock, credit or outlet data are sent; the note
   itself may contain whatever the rep typed.
-
-## Known limitations
-
-- **No authentication or authorization.** `sales_rep_id` in a request is
-  trusted, and any client can act as any rep. A production system would take the
-  rep from an authenticated token.
-- **No listing or read endpoints** for reps, outlets, products or orders. IDs
-  come from the seed data or the database.
-- **Check-in rules are minimal.** An outlet does not have to be on the rep's beat
-  for that day, and repeated check-ins at the same outlet on the same day are allowed.
-- **Rejected orders are not recorded.** The `OrderStatus.REJECTED` value is unused.
-- **Gemini latency varies:**
-  - In testing, parse-note took between about 2 s and 27 s, and one call timed
-    out after two 30 s attempts (about a minute) and returned `502`.
-  - The call is synchronous, so the HTTP request waits for it.
-  - Model answers are not fully deterministic. The wording of `reason` and
-    `source_text`, and occasionally how a note is split, can differ between calls.
-- **Live Gemini behaviour is not covered by automated tests.** The tests use fakes by design.
-- **Only PostgreSQL runs in Docker.** The API itself is not containerised and runs with Node.js on the host.
-- **CORS is not configured.** The `cors` package is installed but unused, so
-  browsers on another origin cannot call the API directly.
-- **No rate limiting or pagination.**
-- **Fixed timezone offset.** One business timezone applies to everything, with no daylight saving support.
-- `npm audit` reports advisories in development tooling and Prisma's config
-  loader. The available fixes are breaking upgrades.
