@@ -6,11 +6,7 @@
 // gives us a known starting state for manual and automated testing.
 //
 // Run with: npx prisma db seed   (or: npm run db:seed)
-
-require("dotenv/config");
-const { PrismaClient } = require("@prisma/client");
-
-const prisma = new PrismaClient();
+// Tests import seedDatabase() from this file to reset the test database.
 
 // ---------------------------------------------------------------------------
 // Sample data
@@ -100,7 +96,10 @@ const PRODUCTS = [
 // Seeding steps, in parent -> child order so every foreign key already exists
 // ---------------------------------------------------------------------------
 
-async function seedDistributor() {
+// Each step receives the Prisma client as a parameter, so the same code can
+// seed the development database (CLI) or the test database (Jest).
+
+async function seedDistributor(prisma) {
   const { id, ...fields } = DISTRIBUTOR;
   return prisma.distributor.upsert({
     where: { id },
@@ -110,7 +109,7 @@ async function seedDistributor() {
 }
 
 // Returns a map like { rahul: <SalesRep>, priya: <SalesRep> }.
-async function seedSalesReps(distributorId) {
+async function seedSalesReps(prisma, distributorId) {
   const repsByKey = {};
   for (const { key, ...rep } of SALES_REPS) {
     repsByKey[key] = await prisma.salesRep.upsert({
@@ -123,7 +122,7 @@ async function seedSalesReps(distributorId) {
 }
 
 // Returns a map like { karolBagh: <Beat>, rajouriGarden: <Beat> }.
-async function seedBeats(repsByKey) {
+async function seedBeats(prisma, repsByKey) {
   const beatsByKey = {};
   for (const { key, repKey, name, dayOfWeek } of BEATS) {
     const salesRepId = repsByKey[repKey].id;
@@ -137,7 +136,7 @@ async function seedBeats(repsByKey) {
   return beatsByKey;
 }
 
-async function seedOutlets(beatsByKey) {
+async function seedOutlets(prisma, beatsByKey) {
   for (const { beatKey, id, ...fields } of OUTLETS) {
     const data = { ...fields, beatId: beatsByKey[beatKey].id };
     await prisma.outlet.upsert({
@@ -148,7 +147,7 @@ async function seedOutlets(beatsByKey) {
   }
 }
 
-async function seedProducts(distributorId) {
+async function seedProducts(prisma, distributorId) {
   for (const product of PRODUCTS) {
     const data = { ...product, distributorId };
     await prisma.product.upsert({
@@ -159,32 +158,45 @@ async function seedProducts(distributorId) {
   }
 }
 
-async function main() {
-  console.log("Seeding database...");
+/**
+ * Upserts all sample data. Safe to run any number of times.
+ * @param {import("@prisma/client").PrismaClient} prisma
+ * @param {{ log?: (message: string) => void }} [options]
+ */
+async function seedDatabase(prisma, { log = () => {} } = {}) {
+  const distributor = await seedDistributor(prisma);
+  log(`  Distributor:   ${distributor.name}`);
 
-  const distributor = await seedDistributor();
-  console.log(`  Distributor:   ${distributor.name}`);
+  const repsByKey = await seedSalesReps(prisma, distributor.id);
+  log(`  Sales reps:    ${Object.keys(repsByKey).length}`);
 
-  const repsByKey = await seedSalesReps(distributor.id);
-  console.log(`  Sales reps:    ${Object.keys(repsByKey).length}`);
+  const beatsByKey = await seedBeats(prisma, repsByKey);
+  log(`  Beats:         ${Object.keys(beatsByKey).length}`);
 
-  const beatsByKey = await seedBeats(repsByKey);
-  console.log(`  Beats:         ${Object.keys(beatsByKey).length}`);
+  await seedOutlets(prisma, beatsByKey);
+  log(`  Outlets:       ${OUTLETS.length}`);
 
-  await seedOutlets(beatsByKey);
-  console.log(`  Outlets:       ${OUTLETS.length}`);
-
-  await seedProducts(distributor.id);
-  console.log(`  Products:      ${PRODUCTS.length}`);
-
-  console.log("Seeding finished.");
+  await seedProducts(prisma, distributor.id);
+  log(`  Products:      ${PRODUCTS.length}`);
 }
 
-main()
-  .catch((error) => {
-    console.error("Seeding failed:", error);
-    process.exitCode = 1;
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+module.exports = { seedDatabase, DISTRIBUTOR, SALES_REPS, BEATS, OUTLETS, PRODUCTS };
+
+// Run only when executed directly (`node prisma/seed.js`, which is what
+// `prisma db seed` does), NOT when another file require()s this one.
+if (require.main === module) {
+  require("dotenv/config");
+  const { PrismaClient } = require("@prisma/client");
+  const prisma = new PrismaClient();
+
+  console.log("Seeding database...");
+  seedDatabase(prisma, { log: console.log })
+    .then(() => console.log("Seeding finished."))
+    .catch((error) => {
+      console.error("Seeding failed:", error);
+      process.exitCode = 1;
+    })
+    .finally(async () => {
+      await prisma.$disconnect();
+    });
+}
