@@ -15,16 +15,25 @@ const OrderRepository = require("./repositories/order.repository");
 const BeatPlanService = require("./services/beatPlan.service");
 const VisitService = require("./services/visit.service");
 const OrderService = require("./services/order.service");
+const OrderNoteService = require("./services/orderNote.service");
+
+const GeminiOrderNoteParser = require("./llm/geminiOrderNoteParser");
 
 const BeatPlanController = require("./controllers/beatPlan.controller");
 const VisitController = require("./controllers/visit.controller");
 const OrderController = require("./controllers/order.controller");
+const OrderNoteController = require("./controllers/orderNote.controller");
 
 // Repositories
 const salesRepRepository = new SalesRepRepository(prisma);
 const beatRepository = new BeatRepository(prisma);
 const visitRepository = new VisitRepository(prisma);
 const outletRepository = new OutletRepository(prisma);
+const productRepository = new ProductRepository(prisma);
+
+// AI provider for order notes. To switch provider, construct a different
+// class with the same parse() contract here; nothing else changes.
+const orderNoteParser = new GeminiOrderNoteParser(env.orderNoteParser);
 
 /**
  * Runs `work` inside ONE database transaction. Fresh repositories are created
@@ -56,14 +65,17 @@ const orderService = new OrderService({
   runInTransaction,
   utcOffsetMinutes: env.businessUtcOffsetMinutes,
 });
+const orderNoteService = new OrderNoteService({ salesRepRepository, productRepository, orderNoteParser });
 
 // Controllers
 const beatPlanController = new BeatPlanController({ beatPlanService });
 const visitController = new VisitController({ visitService });
 const orderController = new OrderController({ orderService });
+const orderNoteController = new OrderNoteController({ orderNoteService });
 
 module.exports = {
   beatPlanController,
   visitController,
   orderController,
+  orderNoteController,
 };

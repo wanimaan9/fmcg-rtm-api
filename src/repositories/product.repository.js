@@ -19,6 +19,18 @@ class ProductRepository {
   }
 
   /**
+   * The products a distributor sells, as the order note parser needs them:
+   * only SKU code and name (no prices or stock, which the parser has no use for).
+   */
+  findCatalogByDistributor(distributorId) {
+    return this.prisma.product.findMany({
+      where: { distributorId },
+      select: { skuCode: true, name: true },
+      orderBy: { skuCode: "asc" },
+    });
+  }
+
+  /**
    * Guarded write: reduce stock ONLY if enough is left, as one atomic statement:
    *   UPDATE "Product" SET "stockQty" = "stockQty" - qty
    *   WHERE id = ? AND "stockQty" >= qty

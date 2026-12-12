@@ -33,9 +33,30 @@ class BusinessRuleError extends AppError {
   }
 }
 
+// 502: a service we depend on (e.g. the AI provider) failed or returned
+// something unusable. Not the client's fault; the request itself was fine.
+// `cause` keeps the original error for the server log; it is never sent to the client.
+class UpstreamServiceError extends AppError {
+  constructor(message, { cause } = {}) {
+    super(message, 502);
+    this.cause = cause;
+  }
+}
+
+// 503: the feature cannot work right now (not configured, or rate-limited
+// by the provider). Retrying later may succeed.
+class ServiceUnavailableError extends AppError {
+  constructor(message, { cause } = {}) {
+    super(message, 503);
+    this.cause = cause;
+  }
+}
+
 module.exports = {
   AppError,
   ValidationError,
   NotFoundError,
   BusinessRuleError,
+  UpstreamServiceError,
+  ServiceUnavailableError,
 };
