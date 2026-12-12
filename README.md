@@ -1,7 +1,64 @@
 # FMCG Route-to-Market API
 
 > Full setup, architecture and API documentation will be completed in this file.
-> The section below documents the order note parser endpoint.
+> The sections below document the Docker database and the order note parser endpoint.
+
+## Database with Docker
+
+`compose.yaml` runs **PostgreSQL 18 only** (official `postgres:18-alpine` image).
+The API runs on your machine and connects through port `5432`, which is bound to
+`127.0.0.1`, so the database is not reachable from your network. Data is kept in
+the named volume `fmcg-rtm-postgres-data`.
+
+### 1. Configure `.env`
+
+Copy `.env.example` to `.env`, then set:
+
+| Variable | Example | Notes |
+|---|---|---|
+| `POSTGRES_USER` | `fmcg_rtm` | Created when the volume is first initialised |
+| `POSTGRES_PASSWORD` | a long random string of letters and digits | Secret: only in `.env` (git-ignored) |
+| `POSTGRES_DB` | `fmcg_rtm` | Development database |
+| `POSTGRES_PORT` | `5432` | Host port (optional, default `5432`) |
+| `DATABASE_URL` | `postgresql://fmcg_rtm:<password>@127.0.0.1:5432/fmcg_rtm?schema=public` | Must use the same user, password, port and database |
+
+- Use `127.0.0.1`, not `localhost`: on Windows `localhost` can resolve to IPv6
+  `::1`, where the container is not published.
+- `POSTGRES_*` values are applied only when the volume is **first** created.
+  Changing them later does not change the existing database; reset it with
+  `docker compose down -v` (this deletes all its data).
+
+### 2. Start, migrate, seed
+
+```bash
+docker compose up -d          # start PostgreSQL
+docker compose ps             # wait for STATUS "healthy"
+npx prisma migrate deploy     # create the tables
+npm run db:seed               # sample distributor, reps, beats, outlets, products (safe to re-run)
+npm run dev                   # start the API on http://localhost:3000
+```
+
+### 3. Tests
+
+```bash
+npm test
+```
+
+Integration tests use a separate database on the same server: `DATABASE_URL`'s
+database name plus `_test` (here `fmcg_rtm_test`), or `TEST_DATABASE_URL` if set.
+Before the tests run, `prisma migrate deploy` creates that database if it does not
+exist and applies the migrations. The tests refuse to run against any database
+whose name does not end in `_test`, so development data is never touched.
+
+### Stop or reset
+
+```bash
+docker compose down           # stop; data is kept
+docker compose down -v        # stop and DELETE the volume (all data)
+```
+
+Using a PostgreSQL server without Docker works too: point `DATABASE_URL` at it
+and run the same migrate and seed commands.
 
 ## Order note parser
 

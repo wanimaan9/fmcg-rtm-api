@@ -1,0 +1,45 @@
+# PostgreSQL for local development and tests. The API itself runs on the host
+# (npm run dev) and connects through the published port.
+#
+# Credentials come from .env (git-ignored). Docker Compose reads .env in this
+# folder automatically; startup stops with a clear message if a value is missing.
+#
+#   docker compose up -d        start (data is kept in the named volume)
+#   docker compose ps           shows "healthy" once PostgreSQL accepts connections
+#   docker compose down         stop; data is KEPT
+#   docker compose down -v      stop AND delete all data in the volume
+name: fmcg-rtm-api
+
+services:
+  postgres:
+    # Official image, same major version (18) as the local Windows server.
+    image: postgres:18-alpine
+    container_name: fmcg-rtm-postgres
+    restart: unless-stopped
+    environment:
+      # Only used the FIRST time, when the volume is empty: changing them later
+      # does not change the existing user, password or database.
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+    ports:
+      # Bound to 127.0.0.1: reachable from this computer only, not the network.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      # PostgreSQL 18+ images keep their data under /var/lib/postgresql
+      # (in a version subfolder), not /var/lib/postgresql/data as older ones did.
+      - fmcg-rtm-postgres-data:/var/lib/postgresql
+    healthcheck:
+      # Healthy = the server accepts connections for this user and database.
+      # $$ stops Compose from substituting the value; the container's shell does.
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  fmcg-rtm-postgres-data:
+    # Fixed, project-specific name so it can never collide with volumes of
+    # other projects (e.g. infra_postgres-data).
+    name: fmcg-rtm-postgres-data
