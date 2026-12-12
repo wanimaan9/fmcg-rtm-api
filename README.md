@@ -512,7 +512,7 @@ curl -X POST http://localhost:3000/api/v1/visits/check-in \
 }
 ```
 
-`422 Unprocessable Entity`: outside the geofence (checking in at Malhotra Super Mart from Karol Bagh):
+`400 Bad Request`: outside the geofence (checking in at Malhotra Super Mart from Karol Bagh):
 
 ```json
 {
@@ -692,9 +692,9 @@ Errors:
 
   | Class | Status | Meaning |
   |---|---|---|
-  | `ValidationError` | 400 | The request is malformed |
+  | `ValidationError` | 400 | The request is malformed, or the check-in is outside the 500 m geofence |
   | `NotFoundError` | 404 | The referenced rep or outlet does not exist |
-  | `BusinessRuleError` | 422 | Valid request, but a business rule forbids it (geofence, no check-in, stock, credit, unknown SKU) |
+  | `BusinessRuleError` | 422 | Valid request, but a business rule forbids it (orders: no check-in today, stock, credit, unknown SKU; parse-note: distributor has no products) |
   | `UpstreamServiceError` | 502 | The AI provider failed or returned something unusable |
   | `ServiceUnavailableError` | 503 | The AI feature is not configured or is temporarily unavailable |
 
@@ -734,7 +734,7 @@ Errors:
    exact Haversine distance.
 3. The rule is `distance <= 500` (inclusive: exactly 500 m is allowed). It
    compares the **unrounded** distance, so rounding can never let a rep in.
-4. Outside the fence → `422`, with `distance_meters` and `allowed_radius_meters`
+4. Outside the fence → `400`, with `distance_meters` and `allowed_radius_meters`
    in `details`. The displayed distance is rounded to 0.1 m but never shown as
    500 or less: 500.04 m displays as 500.1 m, not "500 m".
 5. Inside the fence → a `Visit` is saved with the measured distance. The
