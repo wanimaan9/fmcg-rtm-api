@@ -45,4 +45,14 @@ function getDayRangeUtc(dateString, utcOffsetMinutes) {
   return { start, end };
 }
 
-module.exports = { DAY_OF_WEEK, parseDateOnly, getDayOfWeek, getDayRangeUtc };
+/**
+ * The local calendar date ("YYYY-MM-DD") of an instant, for a UTC offset.
+ * Example: 2026-12-13T20:00:00Z with IST (+330) -> "2026-12-14" (01:30 IST).
+ * Shift the instant by the offset, then read its UTC date parts.
+ */
+function toLocalDateString(instant, utcOffsetMinutes) {
+  const shifted = new Date(instant.getTime() + utcOffsetMinutes * MS_PER_MINUTE);
+  return shifted.toISOString().slice(0, 10);
+}
+
+module.exports = { DAY_OF_WEEK, parseDateOnly, getDayOfWeek, getDayRangeUtc, toLocalDateString };

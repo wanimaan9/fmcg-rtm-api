@@ -1,4 +1,4 @@
-const { parseDateOnly, getDayOfWeek, getDayRangeUtc } = require("../../src/utils/date");
+const { parseDateOnly, getDayOfWeek, getDayRangeUtc, toLocalDateString } = require("../../src/utils/date");
 
 const IST_OFFSET_MINUTES = 330;
 
@@ -52,5 +52,16 @@ describe("getDayRangeUtc", () => {
     const { start, end } = getDayRangeUtc("2026-12-14", 0);
     expect(start.toISOString()).toBe("2026-12-14T00:00:00.000Z");
     expect(end.toISOString()).toBe("2026-12-15T00:00:00.000Z");
+  });
+});
+
+describe("toLocalDateString", () => {
+  test.each([
+    ["2026-12-14T03:30:00Z", "2026-12-14"], // 09:00 IST
+    ["2026-12-13T18:29:59Z", "2026-12-13"], // 23:59:59 IST, still the 13th
+    ["2026-12-13T18:30:00Z", "2026-12-14"], // 00:00 IST, the 14th starts
+    ["2026-12-13T20:00:00Z", "2026-12-14"], // 01:30 IST: UTC says 13th, India says 14th
+  ])("%s is %s in IST", (instant, expected) => {
+    expect(toLocalDateString(new Date(instant), IST_OFFSET_MINUTES)).toBe(expected);
   });
 });

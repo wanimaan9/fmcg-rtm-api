@@ -29,6 +29,15 @@ class VisitRepository {
     return new Set(visits.map((visit) => visit.outletId));
   }
 
+  /** True if the rep checked into this outlet at least once within [start, end). */
+  async existsInRange(salesRepId, outletId, { start, end }) {
+    const visit = await this.prisma.visit.findFirst({
+      where: { salesRepId, outletId, checkedInAt: { gte: start, lt: end } },
+      select: { id: true },
+    });
+    return visit !== null;
+  }
+
   /**
    * Saves a check-in. checkedInAt is left out so PostgreSQL fills it with
    * now() (@default(now()) in the schema): the server's clock decides the

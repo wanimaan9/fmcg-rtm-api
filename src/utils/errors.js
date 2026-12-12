@@ -33,17 +33,9 @@ class BusinessRuleError extends AppError {
   }
 }
 
-// 501: route exists but its logic is not built yet (temporary, until Phases 6-8).
-class NotImplementedError extends AppError {
-  constructor(feature) {
-    super(`${feature} is not implemented yet`, 501);
-  }
-}
-
 module.exports = {
   AppError,
   ValidationError,
   NotFoundError,
   BusinessRuleError,
-  NotImplementedError,
 };

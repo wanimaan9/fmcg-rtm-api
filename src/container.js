@@ -9,6 +9,8 @@ const SalesRepRepository = require("./repositories/salesRep.repository");
 const BeatRepository = require("./repositories/beat.repository");
 const VisitRepository = require("./repositories/visit.repository");
 const OutletRepository = require("./repositories/outlet.repository");
+const ProductRepository = require("./repositories/product.repository");
+const OrderRepository = require("./repositories/order.repository");
 
 const BeatPlanService = require("./services/beatPlan.service");
 const VisitService = require("./services/visit.service");
@@ -24,6 +26,21 @@ const beatRepository = new BeatRepository(prisma);
 const visitRepository = new VisitRepository(prisma);
 const outletRepository = new OutletRepository(prisma);
 
+/**
+ * Runs `work` inside ONE database transaction. Fresh repositories are created
+ * on the transaction client (tx), so every query they run belongs to that
+ * transaction. If `work` throws, Prisma rolls back everything it wrote.
+ */
+function runInTransaction(work) {
+  return prisma.$transaction((tx) =>
+    work({
+      productRepository: new ProductRepository(tx),
+      outletRepository: new OutletRepository(tx),
+      orderRepository: new OrderRepository(tx),
+    })
+  );
+}
+
 // Services
 const beatPlanService = new BeatPlanService({
   salesRepRepository,
@@ -32,7 +49,13 @@ const beatPlanService = new BeatPlanService({
   utcOffsetMinutes: env.businessUtcOffsetMinutes,
 });
 const visitService = new VisitService({ salesRepRepository, outletRepository, visitRepository });
-const orderService = new OrderService();
+const orderService = new OrderService({
+  salesRepRepository,
+  outletRepository,
+  visitRepository,
+  runInTransaction,
+  utcOffsetMinutes: env.businessUtcOffsetMinutes,
+});
 
 // Controllers
 const beatPlanController = new BeatPlanController({ beatPlanService });

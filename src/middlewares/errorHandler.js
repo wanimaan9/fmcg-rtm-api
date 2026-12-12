@@ -17,7 +17,7 @@ function errorHandler(err, req, res, next) {
   // Errors we throw on purpose carry their own status code (e.g. 404, 422).
   const statusCode = err.statusCode || 500;
 
-  if (statusCode >= 500 && statusCode !== 501) {
+  if (statusCode >= 500) {
     // Log unexpected errors on the server, but never send internals to the client.
     console.error(err);
   }
