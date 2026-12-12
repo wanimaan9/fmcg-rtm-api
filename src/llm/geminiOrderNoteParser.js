@@ -100,8 +100,13 @@ class GeminiOrderNoteParser {
       this.client = new GoogleGenAI({
         apiKey: this.apiKey,
         // Without these the SDK has no time limit we control and no retry.
-        // timeout applies to each attempt; attempts: 2 = the call plus one retry
-        // (only on 408/429/5xx responses).
+        // timeout applies to EACH attempt; attempts: 2 = the call plus at most one
+        // retry, after a short backoff delay. The SDK retries:
+        //   - responses with status 408, 429, 500, 502, 503, 504 or 529;
+        //   - an attempt that hit the timeout (AbortError), so a slow Gemini can
+        //     take about twice timeoutMs before we answer 502.
+        // It does NOT retry other 4xx responses (e.g. an invalid key or unknown
+        // model) or a network failure ("fetch failed": nothing to reach).
         httpOptions: { timeout: this.timeoutMs, retryOptions: { attempts: 2 } },
       });
     }
