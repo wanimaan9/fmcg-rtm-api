@@ -25,7 +25,19 @@ function parseCoordinate(rawValue, fieldName, min, max) {
   return { value, error: null };
 }
 
-const parseLatitude = (rawValue, fieldName = "lat") => parseCoordinate(rawValue, fieldName, -90, 90);
+/** Returns an error message unless value is a non-empty string (e.g. an id). */
+function checkRequiredString(value, fieldName) {
+  if (value === undefined || value === null) return `${fieldName} is required`;
+  if (typeof value !== "string" || value.trim() === "") return `${fieldName} must be a non-empty string`;
+  return null;
+}
+
+/** True for {...} objects; false for null, arrays, strings and numbers. */
+function isPlainObject(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+const parseLatitude =(rawValue, fieldName = "lat") => parseCoordinate(rawValue, fieldName, -90, 90);
 const parseLongitude = (rawValue, fieldName = "lng") => parseCoordinate(rawValue, fieldName, -180, 180);
 
-module.exports = { parseLatitude, parseLongitude };
+module.exports = { parseLatitude, parseLongitude, checkRequiredString, isPlainObject };

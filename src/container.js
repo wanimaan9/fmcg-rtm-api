@@ -8,6 +8,7 @@ const prisma = require("./config/prisma");
 const SalesRepRepository = require("./repositories/salesRep.repository");
 const BeatRepository = require("./repositories/beat.repository");
 const VisitRepository = require("./repositories/visit.repository");
+const OutletRepository = require("./repositories/outlet.repository");
 
 const BeatPlanService = require("./services/beatPlan.service");
 const VisitService = require("./services/visit.service");
@@ -21,6 +22,7 @@ const OrderController = require("./controllers/order.controller");
 const salesRepRepository = new SalesRepRepository(prisma);
 const beatRepository = new BeatRepository(prisma);
 const visitRepository = new VisitRepository(prisma);
+const outletRepository = new OutletRepository(prisma);
 
 // Services
 const beatPlanService = new BeatPlanService({
@@ -29,7 +31,7 @@ const beatPlanService = new BeatPlanService({
   visitRepository,
   utcOffsetMinutes: env.businessUtcOffsetMinutes,
 });
-const visitService = new VisitService();
+const visitService = new VisitService({ salesRepRepository, outletRepository, visitRepository });
 const orderService = new OrderService();
 
 // Controllers

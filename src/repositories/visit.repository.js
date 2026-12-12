@@ -28,6 +28,17 @@ class VisitRepository {
 
     return new Set(visits.map((visit) => visit.outletId));
   }
+
+  /**
+   * Saves a check-in. checkedInAt is left out so PostgreSQL fills it with
+   * now() (@default(now()) in the schema): the server's clock decides the
+   * time, not the phone's, which the rep could change.
+   */
+  create({ salesRepId, outletId, lat, lng, distanceMeters }) {
+    return this.prisma.visit.create({
+      data: { salesRepId, outletId, lat, lng, distanceMeters },
+    });
+  }
 }
 
 module.exports = VisitRepository;
