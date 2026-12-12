@@ -2,9 +2,12 @@
 // Repositories get Prisma, services get repositories, controllers get services.
 // Nothing else in the app uses `new` on these classes, so swapping a
 // dependency (e.g. a fake repository in a test) only means changing this file.
+const env = require("./config/env");
 const prisma = require("./config/prisma");
 
 const SalesRepRepository = require("./repositories/salesRep.repository");
+const BeatRepository = require("./repositories/beat.repository");
+const VisitRepository = require("./repositories/visit.repository");
 
 const BeatPlanService = require("./services/beatPlan.service");
 const VisitService = require("./services/visit.service");
@@ -16,9 +19,16 @@ const OrderController = require("./controllers/order.controller");
 
 // Repositories
 const salesRepRepository = new SalesRepRepository(prisma);
+const beatRepository = new BeatRepository(prisma);
+const visitRepository = new VisitRepository(prisma);
 
 // Services
-const beatPlanService = new BeatPlanService({ salesRepRepository });
+const beatPlanService = new BeatPlanService({
+  salesRepRepository,
+  beatRepository,
+  visitRepository,
+  utcOffsetMinutes: env.businessUtcOffsetMinutes,
+});
 const visitService = new VisitService();
 const orderService = new OrderService();
 
