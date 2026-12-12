@@ -3,6 +3,7 @@
 // without opening a real network port.
 const express = require("express");
 const prisma = require("./config/prisma");
+const apiRoutes = require("./routes");
 const { notFoundHandler, errorHandler } = require("./middlewares/errorHandler");
 
 const app = express();
@@ -21,7 +22,8 @@ app.get("/health", async (req, res) => {
   }
 });
 
-// API routes will be mounted here in Phase 4, e.g. app.use("/api/v1", routes);
+// All business endpoints live under /api/v1.
+app.use("/api/v1", apiRoutes);
 
 // These two must come after all routes.
 app.use(notFoundHandler);

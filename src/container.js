@@ -1,0 +1,34 @@
+// Composition root: the one place where objects are created and connected.
+// Repositories get Prisma, services get repositories, controllers get services.
+// Nothing else in the app uses `new` on these classes, so swapping a
+// dependency (e.g. a fake repository in a test) only means changing this file.
+const prisma = require("./config/prisma");
+
+const SalesRepRepository = require("./repositories/salesRep.repository");
+
+const BeatPlanService = require("./services/beatPlan.service");
+const VisitService = require("./services/visit.service");
+const OrderService = require("./services/order.service");
+
+const BeatPlanController = require("./controllers/beatPlan.controller");
+const VisitController = require("./controllers/visit.controller");
+const OrderController = require("./controllers/order.controller");
+
+// Repositories
+const salesRepRepository = new SalesRepRepository(prisma);
+
+// Services
+const beatPlanService = new BeatPlanService({ salesRepRepository });
+const visitService = new VisitService();
+const orderService = new OrderService();
+
+// Controllers
+const beatPlanController = new BeatPlanController({ beatPlanService });
+const visitController = new VisitController({ visitService });
+const orderController = new OrderController({ orderService });
+
+module.exports = {
+  beatPlanController,
+  visitController,
+  orderController,
+};

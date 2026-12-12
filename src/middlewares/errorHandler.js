@@ -17,16 +17,24 @@ function errorHandler(err, req, res, next) {
   // Errors we throw on purpose carry their own status code (e.g. 404, 422).
   const statusCode = err.statusCode || 500;
 
-  if (statusCode >= 500) {
+  if (statusCode >= 500 && statusCode !== 501) {
     // Log unexpected errors on the server, but never send internals to the client.
     console.error(err);
   }
 
-  res.status(statusCode).json({
+  // Only errors we created on purpose (AppError) may show their message;
+  // anything else that reaches here as a 5xx is an unexpected bug.
+  const isExpected = Boolean(err.statusCode);
+  const body = {
     error: {
-      message: statusCode >= 500 ? "Internal server error" : err.message,
+      message: isExpected ? err.message : "Internal server error",
     },
-  });
+  };
+  if (isExpected && err.details) {
+    body.error.details = err.details;
+  }
+
+  res.status(statusCode).json(body);
 }
 
 module.exports = { notFoundHandler, errorHandler };
